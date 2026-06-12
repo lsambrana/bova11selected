@@ -44,27 +44,25 @@ function Get-DataJson {
     $w1   = ConvertDate $s1.due_date
     $w2   = ConvertDate $s2.due_date
 
-    $idx1 = @{}
-    foreach ($s in $s1.strikes) { $idx1[$s.strike] = $s }
-    $idx2 = @{}
-    foreach ($s in $s2.strikes) { $idx2[$s.strike] = $s }
-
-    $keys   = @([int[]]$idx1.Keys + [int[]]$idx2.Keys) | Select-Object -Unique | Sort-Object
-    $atmVal = ($keys | Sort-Object { [Math]::Abs([double]$_ - $spot) })[0]
-    $ai     = [Array]::IndexOf([int[]]$keys, [int]$atmVal)
-    $lo     = [Math]::Max(0, $ai - 20)
-    $hi     = [Math]::Min($keys.Count - 1, $ai + 20)
-    $sel    = $keys[$lo..$hi]
-
     $rows = [System.Collections.ArrayList]::new()
-    foreach ($sk in $sel) {
-        if ($idx1.ContainsKey($sk)) {
-            $c = $idx1[$sk].call
-            [void]$rows.Add([ordered]@{ ticker=$c.symbol; vencimento=$w1; strike=[int]$sk; ultimo=[Math]::Round([double]$c.close,2) })
+
+    foreach ($s in $s1.strikes) {
+        $sk = [int]$s.strike
+        if ($s.call -and $s.call.symbol) {
+            [void]$rows.Add([ordered]@{ ticker=$s.call.symbol; vencimento=$w1; strike=$sk; ultimo=[Math]::Round([double]$s.call.close,2); tipo="call" })
         }
-        if ($idx2.ContainsKey($sk)) {
-            $c = $idx2[$sk].call
-            [void]$rows.Add([ordered]@{ ticker=$c.symbol; vencimento=$w2; strike=[int]$sk; ultimo=[Math]::Round([double]$c.close,2) })
+        if ($s.PSObject.Properties["put"] -and $s.put -and $s.put.symbol) {
+            [void]$rows.Add([ordered]@{ ticker=$s.put.symbol; vencimento=$w1; strike=$sk; ultimo=[Math]::Round([double]$s.put.close,2); tipo="put" })
+        }
+    }
+
+    foreach ($s in $s2.strikes) {
+        $sk = [int]$s.strike
+        if ($s.call -and $s.call.symbol) {
+            [void]$rows.Add([ordered]@{ ticker=$s.call.symbol; vencimento=$w2; strike=$sk; ultimo=[Math]::Round([double]$s.call.close,2); tipo="call" })
+        }
+        if ($s.PSObject.Properties["put"] -and $s.put -and $s.put.symbol) {
+            [void]$rows.Add([ordered]@{ ticker=$s.put.symbol; vencimento=$w2; strike=$sk; ultimo=[Math]::Round([double]$s.put.close,2); tipo="put" })
         }
     }
 
