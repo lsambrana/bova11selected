@@ -179,7 +179,7 @@ function parseSuffix(raw) {
   const m = s.match(/^([A-X])(\d+)(W\d+)?$/);
   if (!m) return null;
   const isCall = 'ABCDEFGHIJKL'.includes(m[1]);
-  return { strike: parseInt(m[2]), tipo: isCall ? 'call' : 'put' };
+  return { suffix: s, strike: parseInt(m[2]), tipo: isCall ? 'call' : 'put' };
 }
 
 function getSuffixes() {
@@ -229,8 +229,8 @@ function buildTable(data) {
   const atmStrike  = allStrikes.reduce((b, s) =>
     Math.abs(s - spotNum) < Math.abs(b - spotNum) ? s : b, allStrikes[0]);
 
-  // Ordena por strike decrescente (ITM → OTM)
-  const sorted = [...valid].sort((a, b) => b.strike - a.strike);
+  // Ordena alfabeticamente pelo sufixo do ticker
+  const sorted = [...valid].sort((a, b) => a.suffix.localeCompare(b.suffix));
 
   document.getElementById('spotVal').textContent = fmt(spotNum);
   document.getElementById('w1lbl').textContent   = w1;
@@ -245,7 +245,7 @@ function buildTable(data) {
         <th style="color:var(--accent)" colspan="2">Semana Atual — ${w1}</th>
         <th rowspan="2">Strike</th>
         <th style="color:var(--purple)" colspan="2">Próxima Semana — ${w2}</th>
-        <th rowspan="2" style="color:var(--green)">Diferença<br><small style="font-weight:400;text-transform:none;letter-spacing:0">(maior − menor)</small></th>
+        <th rowspan="2" style="color:var(--green)">Diferença<br><small style="font-weight:400;text-transform:none;letter-spacing:0">(próxima − atual)</small></th>
       </tr>
       <tr>
         <th style="color:var(--accent)">Ticker</th>
@@ -266,7 +266,7 @@ function buildTable(data) {
 
     let diff = null;
     if (p1 !== null && p2 !== null && p1 > 0 && p2 > 0) {
-      diff = Math.max(p1, p2) - Math.min(p1, p2);
+      diff = p2 - p1;
     }
 
     const rc  = isAtm ? ' class="atm-row"' : '';
