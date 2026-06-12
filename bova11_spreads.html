@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BOVA11 — Spreads Semanais de Opções</title>
+  <style>
+    :root {
+      --bg: #0f1117; --surface: #1a1d27; --border: #2a2d3e;
+      --accent: #4f8ef7; --purple: #a78bfa; --green: #22c55e;
+      --red: #ef4444; --yellow: #f59e0b; --text: #e2e8f0; --muted: #64748b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+    header {
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 14px 28px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    }
+    h1 { font-size: 1.3rem; font-weight: 700; color: #fff; white-space: nowrap; }
+    h1 span { color: var(--accent); }
+
+    .chips { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; flex: 1; }
+    .chip {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 5px 12px; font-size: 0.8rem; display: flex; gap: 6px; align-items: center;
+    }
+    .chip .lbl { color: var(--muted); }
+    .chip .val { font-weight: 600; color: #fff; }
+    #spotVal { color: var(--accent); font-size: 1.05rem; }
+
+    .btn {
+      background: var(--accent); color: #fff; border: none; border-radius: 8px;
+      padding: 8px 18px; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+      transition: opacity .15s; display: flex; align-items: center; gap: 6px; white-space: nowrap;
+    }
+    .btn:hover { opacity: .85; }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+    #statusBar {
+      padding: 8px 28px; font-size: 0.8rem; color: var(--muted);
+      background: var(--surface); border-bottom: 1px solid var(--border);
+    }
+    #statusBar.err { color: var(--red); }
+    #statusBar.ok  { color: var(--green); }
+
+    main { padding: 20px 28px; overflow-x: auto; }
+
+    .legend {
+      display: flex; gap: 18px; margin-bottom: 14px; flex-wrap: wrap;
+      font-size: 0.75rem; color: var(--muted);
+    }
+    .legend span { display: flex; align-items: center; gap: 5px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.875rem; min-width: 700px; }
+
+    thead th {
+      background: var(--surface); border: 1px solid var(--border);
+      padding: 9px 14px; text-align: center; font-weight: 600;
+      font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em;
+      white-space: nowrap;
+    }
+    thead tr:first-child th { border-bottom: none; padding-bottom: 4px; }
+    thead tr:last-child th  { border-top: none; padding-top: 4px; }
+
+    tbody tr { transition: background .1s; }
+    tbody tr:hover { background: rgba(79,142,247,0.06); }
+    tbody td { border: 1px solid var(--border); padding: 8px 14px; text-align: center; white-space: nowrap; }
+
+    .atm-row td { background: rgba(245,158,11,0.07); }
+
+    td.tk  { font-family: 'Cascadia Code','Courier New',monospace; font-weight: 600; font-size: 0.82rem; color: var(--accent); }
+    td.tk2 { font-family: 'Cascadia Code','Courier New',monospace; font-weight: 600; font-size: 0.82rem; color: var(--purple); }
+    td.pr  { font-family: monospace; color: #fff; }
+    td.sk  { color: var(--muted); font-size: 0.82rem; }
+    td.sk.atm-sk { color: var(--yellow); font-weight: 700; }
+    td.dpos { color: var(--green); font-weight: 600; font-family: monospace; }
+    td.dneg { color: var(--red);   font-weight: 600; font-family: monospace; }
+    td.dzero{ color: var(--muted); font-family: monospace; }
+    td.nd  { color: var(--muted); font-size: 0.75rem; }
+
+    #ts { font-size: 0.72rem; color: var(--muted); margin-top: 14px; text-align: right; }
+
+    .spinner {
+      display: inline-block; width: 13px; height: 13px;
+      border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff;
+      border-radius: 50%; animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>BOVA11 — <span>Spreads Semanais</span></h1>
+  <div class="chips">
+    <div class="chip"><span class="lbl">Cotação</span><span class="val" id="spotVal">—</span></div>
+    <div class="chip"><span class="lbl">Semana atual</span><span class="val" id="w1lbl">—</span></div>
+    <div class="chip"><span class="lbl">Próxima semana</span><span class="val" id="w2lbl">—</span></div>
+    <div class="chip"><span class="lbl">Strikes</span><span class="val" id="cntlbl">—</span></div>
+  </div>
+  <button class="btn" id="refreshBtn" onclick="loadData()">
+    <span id="btnIcon">↻</span> Atualizar
+  </button>
+</header>
+
+<div id="statusBar">Dados carregados do snapshot embutido.</div>
+
+<main>
+  <div class="legend">
+    <span><span class="dot" style="background:var(--yellow)"></span>Strike ATM (mais próximo da cotação)</span>
+    <span><span class="dot" style="background:var(--accent)"></span>Semana atual</span>
+    <span><span class="dot" style="background:var(--purple)"></span>Próxima semana</span>
+    <span><span class="dot" style="background:var(--green)"></span>Diferença positiva</span>
+  </div>
+  <div id="tbl"></div>
+  <div id="ts"></div>
+</main>
+
+<script>
+// ── Snapshot embutido (dados extraídos em 10/06/2026 — fonte: oplab.com.br) ──
+const SNAPSHOT = {"spot":"165.64","vencimentos":["12/06/2026","19/06/2026"],"ts":"10/06/2026, 11:37","rows":[{"ticker":"BOVAF146","vencimento":"19/06/2026","strike":146,"ultimo":20.95},{"ticker":"BOVAF147","vencimento":"19/06/2026","strike":147,"ultimo":20.14},{"ticker":"BOVAF148","vencimento":"19/06/2026","strike":148,"ultimo":18.6},{"ticker":"BOVAF149","vencimento":"19/06/2026","strike":149,"ultimo":18.26},{"ticker":"BOVAF150","vencimento":"19/06/2026","strike":150,"ultimo":16.49},{"ticker":"BOVAF151","vencimento":"19/06/2026","strike":151,"ultimo":15.31},{"ticker":"BOVAF152","vencimento":"19/06/2026","strike":152,"ultimo":14.68},{"ticker":"BOVAF153","vencimento":"19/06/2026","strike":153,"ultimo":13.36},{"ticker":"BOVAF154W2","vencimento":"12/06/2026","strike":154,"ultimo":11.91},{"ticker":"BOVAF154","vencimento":"19/06/2026","strike":154,"ultimo":12.65},{"ticker":"BOVAF155W2","vencimento":"12/06/2026","strike":155,"ultimo":11.65},{"ticker":"BOVAF155","vencimento":"19/06/2026","strike":155,"ultimo":11.7},{"ticker":"BOVAF156W2","vencimento":"12/06/2026","strike":156,"ultimo":10.24},{"ticker":"BOVAF156","vencimento":"19/06/2026","strike":156,"ultimo":11.09},{"ticker":"BOVAF157W2","vencimento":"12/06/2026","strike":157,"ultimo":9.53},{"ticker":"BOVAF11","vencimento":"19/06/2026","strike":157,"ultimo":9.79},{"ticker":"BOVAF158W2","vencimento":"12/06/2026","strike":158,"ultimo":9.64},{"ticker":"BOVAF158","vencimento":"19/06/2026","strike":158,"ultimo":8.38},{"ticker":"BOVAF159W2","vencimento":"12/06/2026","strike":159,"ultimo":7.69},{"ticker":"BOVAF159","vencimento":"19/06/2026","strike":159,"ultimo":7.78},{"ticker":"BOVAF160W2","vencimento":"12/06/2026","strike":160,"ultimo":7.25},{"ticker":"BOVAF160","vencimento":"19/06/2026","strike":160,"ultimo":6.63},{"ticker":"BOVAF161W2","vencimento":"12/06/2026","strike":161,"ultimo":4.95},{"ticker":"BOVAF161","vencimento":"19/06/2026","strike":161,"ultimo":5.77},{"ticker":"BOVAF162W2","vencimento":"12/06/2026","strike":162,"ultimo":4.13},{"ticker":"BOVAF162","vencimento":"19/06/2026","strike":162,"ultimo":4.88},{"ticker":"BOVAF163W2","vencimento":"12/06/2026","strike":163,"ultimo":2.9},{"ticker":"BOVAF1","vencimento":"19/06/2026","strike":163,"ultimo":4.06},{"ticker":"BOVAF164W2","vencimento":"12/06/2026","strike":164,"ultimo":2.59},{"ticker":"BOVAF163","vencimento":"19/06/2026","strike":164,"ultimo":3.36},{"ticker":"BOVAF165W2","vencimento":"12/06/2026","strike":165,"ultimo":1.6},{"ticker":"BOVAF165","vencimento":"19/06/2026","strike":165,"ultimo":2.74},{"ticker":"BOVAF166W2","vencimento":"12/06/2026","strike":166,"ultimo":1.06},{"ticker":"BOVAF166","vencimento":"19/06/2026","strike":166,"ultimo":2.14},{"ticker":"BOVAF167W2","vencimento":"12/06/2026","strike":167,"ultimo":0.65},{"ticker":"BOVAF167","vencimento":"19/06/2026","strike":167,"ultimo":1.65},{"ticker":"BOVAF168W2","vencimento":"12/06/2026","strike":168,"ultimo":0.35},{"ticker":"BOVAF168","vencimento":"19/06/2026","strike":168,"ultimo":1.23},{"ticker":"BOVAF169W2","vencimento":"12/06/2026","strike":169,"ultimo":0.19},{"ticker":"BOVAF169","vencimento":"19/06/2026","strike":169,"ultimo":0.91},{"ticker":"BOVAF170W2","vencimento":"12/06/2026","strike":170,"ultimo":0.11},{"ticker":"BOVAF170","vencimento":"19/06/2026","strike":170,"ultimo":0.64},{"ticker":"BOVAF171W2","vencimento":"12/06/2026","strike":171,"ultimo":0.07},{"ticker":"BOVAF171","vencimento":"19/06/2026","strike":171,"ultimo":0.47},{"ticker":"BOVAF172W2","vencimento":"12/06/2026","strike":172,"ultimo":0.05},{"ticker":"BOVAF172","vencimento":"19/06/2026","strike":172,"ultimo":0.32},{"ticker":"BOVAF173W2","vencimento":"12/06/2026","strike":173,"ultimo":0.04},{"ticker":"BOVAF173","vencimento":"19/06/2026","strike":173,"ultimo":0.23},{"ticker":"BOVAF174W2","vencimento":"12/06/2026","strike":174,"ultimo":0.03},{"ticker":"BOVAF174","vencimento":"19/06/2026","strike":174,"ultimo":0.17},{"ticker":"BOVAF175W2","vencimento":"12/06/2026","strike":175,"ultimo":0.03},{"ticker":"BOVAF175","vencimento":"19/06/2026","strike":175,"ultimo":0.14},{"ticker":"BOVAF176W2","vencimento":"12/06/2026","strike":176,"ultimo":0.02},{"ticker":"BOVAF176","vencimento":"19/06/2026","strike":176,"ultimo":0.11},{"ticker":"BOVAF177W2","vencimento":"12/06/2026","strike":177,"ultimo":0.01},{"ticker":"BOVAF177","vencimento":"19/06/2026","strike":177,"ultimo":0.09},{"ticker":"BOVAF178W2","vencimento":"12/06/2026","strike":178,"ultimo":0.01},{"ticker":"BOVAF178","vencimento":"19/06/2026","strike":178,"ultimo":0.07},{"ticker":"BOVAF179W2","vencimento":"12/06/2026","strike":179,"ultimo":0.01},{"ticker":"BOVAF179","vencimento":"19/06/2026","strike":179,"ultimo":0.06},{"ticker":"BOVAF180W2","vencimento":"12/06/2026","strike":180,"ultimo":0.01},{"ticker":"BOVAF180","vencimento":"19/06/2026","strike":180,"ultimo":0.04},{"ticker":"BOVAF181W2","vencimento":"12/06/2026","strike":181,"ultimo":0.01},{"ticker":"BOVAF181","vencimento":"19/06/2026","strike":181,"ultimo":0.04},{"ticker":"BOVAF182W2","vencimento":"12/06/2026","strike":182,"ultimo":0.01},{"ticker":"BOVAF182","vencimento":"19/06/2026","strike":182,"ultimo":0.04},{"ticker":"BOVAF183W2","vencimento":"12/06/2026","strike":183,"ultimo":0.01},{"ticker":"BOVAF183","vencimento":"19/06/2026","strike":183,"ultimo":0.03},{"ticker":"BOVAF184W2","vencimento":"12/06/2026","strike":184,"ultimo":0.01},{"ticker":"BOVAF184","vencimento":"19/06/2026","strike":184,"ultimo":0.03},{"ticker":"BOVAF185W2","vencimento":"12/06/2026","strike":185,"ultimo":0.01},{"ticker":"BOVAF185","vencimento":"19/06/2026","strike":185,"ultimo":0.02},{"ticker":"BOVAF186W2","vencimento":"12/06/2026","strike":186,"ultimo":0.01},{"ticker":"BOVAF186","vencimento":"19/06/2026","strike":186,"ultimo":0.02}]};
+
+// ── Endpoints ───────────────────────────────────────────────────────────────
+// /data funciona quando a pagina e servida pelo bova11_server.ps1 (mesma origem)
+const LOCAL_DATA   = '/data';
+const PROXY        = 'https://api.allorigins.win/get?url=';
+const TARGET       = encodeURIComponent('https://opcoes.oplab.com.br/mercado/acoes/opcoes/BOVA11');
+
+// ── Parsing (oplab.com.br — extrai __NEXT_DATA__ JSON) ───────────────────────
+function parseHTML(html) {
+  // Extrai o bloco JSON do <script id="__NEXT_DATA__">
+  const match = html.match(/<script[^>]*id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+  if (!match) throw new Error('__NEXT_DATA__ não encontrado. A estrutura do site pode ter mudado.');
+
+  const pageData = JSON.parse(match[1]);
+  const pageProps = pageData.props?.pageProps;
+  if (!pageProps) throw new Error('pageProps ausente no __NEXT_DATA__.');
+
+  // Preço spot do ativo
+  const asset = pageProps.asset;
+  if (!asset) throw new Error('Dados do ativo não encontrados.');
+  const spot = parseFloat(asset.close || asset.bid || 0);
+  if (!spot) throw new Error('Preço spot inválido.');
+
+  // Séries (vencimentos) ordenadas por due_date
+  const series = (pageProps.series || []).slice().sort((a, b) =>
+    new Date(a.due_date) - new Date(b.due_date)
+  );
+  if (series.length < 2) throw new Error(`Apenas ${series.length} vencimento(s) disponível.`);
+
+  // Pega as 2 séries mais próximas
+  const s1 = series[0];
+  const s2 = series[1];
+
+  // Converte due_date "2026-06-12" → "12/06/2026"
+  function isoToBR(iso) {
+    const [y, m, d] = iso.split('-');
+    return `${d}/${m}/${y}`;
+  }
+
+  const w1 = isoToBR(s1.due_date);
+  const w2 = isoToBR(s2.due_date);
+
+  // Indexa strikes de cada série
+  const idx1 = {}, idx2 = {};
+  (s1.strikes || []).forEach(s => { idx1[s.strike] = s; });
+  (s2.strikes || []).forEach(s => { idx2[s.strike] = s; });
+
+  // Union de strikes, ordenados
+  const allStrikes = [...new Set([
+    ...Object.keys(idx1).map(Number),
+    ...Object.keys(idx2).map(Number)
+  ])].sort((a, b) => a - b);
+
+  // Encontra ATM
+  const atmStrike = allStrikes.reduce((b, s) =>
+    Math.abs(s - spot) < Math.abs(b - spot) ? s : b, allStrikes[0]);
+  const atmIdx = allStrikes.indexOf(atmStrike);
+  const lo = Math.max(0, atmIdx - 20);
+  const hi = Math.min(allStrikes.length - 1, atmIdx + 20);
+  const selected = new Set(allStrikes.slice(lo, hi + 1));
+
+  // Monta rows no formato esperado por buildTable
+  const rows = [];
+  allStrikes.filter(sk => selected.has(sk)).forEach(sk => {
+    if (idx1[sk]) {
+      const c = idx1[sk].call;
+      rows.push({ ticker: c.symbol, vencimento: w1, strike: sk, ultimo: c.close || 0 });
+    }
+    if (idx2[sk]) {
+      const c = idx2[sk].call;
+      rows.push({ ticker: c.symbol, vencimento: w2, strike: sk, ultimo: c.close || 0 });
+    }
+  });
+
+  if (rows.length === 0) throw new Error('Nenhuma opção CALL encontrada nos dois vencimentos.');
+
+  return {
+    spot: spot.toFixed(2),
+    vencimentos: [w1, w2],
+    ts: new Date().toLocaleString('pt-BR'),
+    rows
+  };
+}
+
+function brDate(s) {
+  const [d,m,y] = s.split('/');
+  return new Date(+y,+m-1,+d);
+}
+
+// ── Build table ──────────────────────────────────────────────────────────────
+function buildTable(data) {
+  const { spot, vencimentos, rows } = data;
+  if (vencimentos.length < 2) throw new Error(`Apenas ${vencimentos.length} vencimento disponível. Ative os dois vencimentos mais próximos.`);
+
+  const [w1, w2] = vencimentos;
+  const spotNum = parseFloat(spot);
+
+  const idx1 = {}, idx2 = {};
+  rows.forEach(r => {
+    if (r.vencimento === w1) idx1[r.strike] = r;
+    else if (r.vencimento === w2) idx2[r.strike] = r;
+  });
+
+  const allStrikes = [...new Set([...Object.keys(idx1), ...Object.keys(idx2)].map(Number))].sort((a,b)=>a-b);
+  const atmStrike  = allStrikes.reduce((b,s) => Math.abs(s-spotNum) < Math.abs(b-spotNum) ? s : b, allStrikes[0]);
+  const atmIdx     = allStrikes.indexOf(atmStrike);
+
+  // 20 above and 20 below ATM
+  const lo   = Math.max(0, atmIdx-20);
+  const hi   = Math.min(allStrikes.length-1, atmIdx+20);
+  const sel  = allStrikes.slice(lo, hi+1).sort((a,b)=>b-a); // descending: ITM → OTM
+
+  document.getElementById('spotVal').textContent = fmt(spotNum);
+  document.getElementById('w1lbl').textContent   = w1;
+  document.getElementById('w2lbl').textContent   = w2;
+  document.getElementById('cntlbl').textContent  = sel.length + ' strikes';
+  document.getElementById('ts').textContent      = 'Última atualização: ' + data.ts;
+
+  let html = `
+  <table>
+    <thead>
+      <tr>
+        <th style="color:var(--accent)" colspan="2">Semana Atual — ${w1}</th>
+        <th rowspan="2">Strike</th>
+        <th style="color:var(--purple)" colspan="2">Próxima Semana — ${w2}</th>
+        <th rowspan="2" style="color:var(--green)">Diferença<br><small style="font-weight:400;text-transform:none;letter-spacing:0">(maior − menor)</small></th>
+      </tr>
+      <tr>
+        <th style="color:var(--accent)">Ticker</th>
+        <th style="color:var(--accent)">Último R$</th>
+        <th style="color:var(--purple)">Ticker</th>
+        <th style="color:var(--purple)">Último R$</th>
+      </tr>
+    </thead>
+    <tbody>`;
+
+  sel.forEach(strike => {
+    const r1   = idx1[strike];
+    const r2   = idx2[strike];
+    const p1   = r1 ? r1.ultimo : null;
+    const p2   = r2 ? r2.ultimo : null;
+    const isAtm = strike === atmStrike;
+
+    let diff = null;
+    if (p1 !== null && p2 !== null && p1 > 0 && p2 > 0) {
+      diff = Math.max(p1,p2) - Math.min(p1,p2);
+    }
+
+    const rc  = isAtm ? ' class="atm-row"' : '';
+    const skc = isAtm ? ' class="sk atm-sk"' : ' class="sk"';
+    const atm = isAtm ? ' ◀ ATM' : '';
+
+    const t1c = r1 ? `<td class="tk">${r1.ticker}</td>`       : `<td class="nd">—</td>`;
+    const p1c = p1 !== null ? `<td class="pr">${fmt(p1)}</td>`: `<td class="nd">—</td>`;
+    const t2c = r2 ? `<td class="tk2">${r2.ticker}</td>`      : `<td class="nd">—</td>`;
+    const p2c = p2 !== null ? `<td class="pr">${fmt(p2)}</td>`: `<td class="nd">—</td>`;
+
+    let dc;
+    if (diff !== null) {
+      const cls = diff > 0.005 ? 'dpos' : diff < -0.005 ? 'dneg' : 'dzero';
+      dc = `<td class="${cls}">${fmt(diff)}</td>`;
+    } else {
+      dc = `<td class="nd">—</td>`;
+    }
+
+    html += `<tr${rc}>${t1c}${p1c}<td${skc}>${fmt(strike)}${atm}</td>${t2c}${p2c}${dc}</tr>`;
+  });
+
+  html += `</tbody></table>`;
+  document.getElementById('tbl').innerHTML = html;
+}
+
+// ── Fetch ────────────────────────────────────────────────────────────────────
+async function loadData() {
+  const btn  = document.getElementById('refreshBtn');
+  const sb   = document.getElementById('statusBar');
+  const icon = document.getElementById('btnIcon');
+
+  btn.disabled = true;
+  icon.innerHTML = '<span class="spinner"></span>';
+  sb.className = '';
+
+  // ── Tenta /data (mesmo origin — funciona quando servido pelo bova11_server.ps1) ──
+  const viaServidor = (window.location.protocol === 'http:');
+  if (viaServidor) {
+    try {
+      sb.textContent = 'Buscando dados em oplab.com.br…';
+      const res = await fetch(LOCAL_DATA, { signal: AbortSignal.timeout(35000) });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      buildTable(data);
+      sb.className = 'ok';
+      sb.textContent = '✓ Dados atualizados com sucesso.';
+      btn.disabled = false;
+      icon.textContent = '↻';
+      return;
+    } catch(e) {
+      sb.className = 'err';
+      sb.textContent = '✗ Erro ao buscar dados: ' + e.message;
+      console.error(e);
+      btn.disabled = false;
+      icon.textContent = '↻';
+      return;
+    }
+  }
+
+  // ── Fallback: proxy CORS (quando aberto direto como file://) ─────────
+  try {
+    sb.textContent = 'Abrindo via file:// — use o Iniciar Servidor BOVA11.bat para atualizar dados.';
+    sb.className = 'err';
+  } finally {
+    btn.disabled = false;
+    icon.textContent = '↻';
+  }
+}
+
+// ── Utils ────────────────────────────────────────────────────────────────────
+function fmt(n) {
+  if (n === null || n === undefined || isNaN(n)) return '—';
+  return n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+// ── Boot from snapshot ───────────────────────────────────────────────────────
+try {
+  buildTable(SNAPSHOT);
+  const viaHTTP = window.location.protocol === 'http:';
+  document.getElementById('statusBar').textContent = viaHTTP
+    ? 'Pronto. Clique em Atualizar para buscar dados frescos do oplab.com.br.'
+    : 'Snapshot de ' + SNAPSHOT.ts + '. Para atualizar, use o arquivo "Iniciar Servidor BOVA11.bat".';
+} catch(e) {
+  document.getElementById('statusBar').className = 'err';
+  document.getElementById('statusBar').textContent = 'Erro no snapshot: ' + e.message;
+}
+</script>
+</body>
+</html>
